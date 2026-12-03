@@ -24,18 +24,25 @@ A home for Session Tasks on ruetcs.org: Learners submit work at `/learn`, an AI 
 
 ### Run it
 
-Follow [CONTRIBUTING.md](CONTRIBUTING.md), "Set up locally". The two variables in `.env.example` are enough on a local stack. These are optional:
+Follow [CONTRIBUTING.md](CONTRIBUTING.md), "Set up locally", then add one more line to `.env.local`:
+
+```bash
+SUPABASE_SERVICE_ROLE_KEY=   # the SERVICE_ROLE_KEY that `npx supabase status -o env` prints
+```
+
+The server needs it to write the AI's score, which no signed-in person may do. It is read from this variable and nowhere else: without it Submissions are still saved, but none is scored, and the Mentor area's overview says so. Never give it a `NEXT_PUBLIC_` name and never commit it (`.env.local` is ignored by git). On a deployment, set it in the host's environment settings. `.env.example` is a kit file, so it cannot be listed there. DECISIONS.md, "The service-role key", says why it exists.
+
+These are optional:
 
 | Variable | What it is for |
 |---|---|
-| `SUPABASE_SERVICE_ROLE_KEY` | Lets the server write the AI's score, which no signed-in person may do. On a local `supabase start` stack it is worked out for you; **a deployment must set it** (`npx supabase status -o env` prints it locally). DECISIONS.md, "The service-role key". |
 | `GEMINI_MODEL` | Overrides the Gemini model used when `EVALUATOR=gemini`. |
 | `GEMINI_PER_MINUTE` | How many requests a minute the queue sends to Gemini. 10 unless set; raise it on a paid plan. |
 | `CRON_SECRET` | Vercel sends it to the daily sweep at `/api/evaluations/sweep/`; without it the sweep does nothing. |
 
 ```bash
-npm run gate      # lint, tsc, 89 unit tests, build, kit-check
-npm run test:db   # 137 pgTAP checks of the access rules, as each seed person
+npm run gate      # lint, tsc, 98 unit tests, build, kit-check
+npm run test:db   # 164 pgTAP checks of the access rules, as each seed person
 ```
 
 `npm run test:db` needs the seeded local database (`npx supabase db reset`).
@@ -44,7 +51,7 @@ npm run test:db   # 137 pgTAP checks of the access rules, as each seed person
 
 | | |
 |---|---|
-| `supabase/migrations/2026111[2-8]*` | Columns, policies, the hand-in trigger, the override functions, Storage policies, the Session timeline, the leaderboard, Track status, the queue for the AI and challenges. |
+| `supabase/migrations/2026111[2-9]*` | Columns, policies, the hand-in trigger, the override functions, Storage policies, the Session timeline, the leaderboard, Track status, the queue for the AI, challenges, and what the first review asked for (issue #1). |
 | `supabase/tests/` | The same rules, tried as each seed person with only their own session. |
 | `supabase/data/` | The society's own plan of Sessions, to load by hand into a local database. Not part of the seed. |
 | `lib/evaluate.ts`, `lib/tasks/evaluator-*.ts` | The evaluator seam: `mock`, `gemini`, `fail`. |
@@ -52,6 +59,7 @@ npm run test:db   # 137 pgTAP checks of the access rules, as each seed person
 | `lib/tasks/run-evaluation.ts` | Moving the queue for the AI: one run of the evaluator for the Submission at the front, and what a failure means. |
 | `content/tasks.ts` | Every string. |
 | `app/(site)/learn/`, `app/mentor/` | The two areas. |
+| `app/api/learn/tasks/[taskId]/submit/` | Where the hand-in form posts without JavaScript. |
 | `components/tasks/`, `styles/tasks.css` | The pieces the kit did not have. |
 
 ## Licence
