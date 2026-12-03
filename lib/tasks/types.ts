@@ -18,7 +18,8 @@ export interface EvaluationRow {
   model: string | null;
   override_score: number | null;
   override_note: string | null;
-  overridden_by: string | null;
+  // `overridden_by`, the Mentor's email, is not here: no signed-in person can
+  // select that column. Mentors ask `evaluation_overridden_by()` for it.
   overridden_at: string | null;
   updated_at: string;
   attempts: number;

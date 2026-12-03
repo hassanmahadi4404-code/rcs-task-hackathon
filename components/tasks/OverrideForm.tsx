@@ -30,7 +30,7 @@ export default function OverrideForm({ submissionId, initial }: OverrideFormProp
   return (
     <form action={action} className="admin-form">
       <input type="hidden" name="submission_id" value={submissionId} />
-      <TextField name="score" label={copy.score} hint={copy.scoreHint} type="number" min={0} max={100} error={sentence(errors.score)} defaultValue={values.score ?? initial.score} />
+      <TextField name="score" label={copy.score} hint={copy.scoreHint} type="number" min={0} max={100} short error={sentence(errors.score)} defaultValue={values.score ?? initial.score} />
       <TextField name="note" label={copy.note} hint={copy.noteHint} error={sentence(errors.note)} defaultValue={values.note ?? initial.note} rows={4} maxLength={MAX_NOTE_CHARS} />
       <div className="admin-actions">
         <SubmitButton label={copy.save} className="admin-button" />

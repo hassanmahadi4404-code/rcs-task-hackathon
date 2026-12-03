@@ -3,7 +3,6 @@ import { test } from 'node:test';
 
 import { pendingWhy, pollDelay } from './evaluation-view.ts';
 import { clockParts, timeLeft, urgency } from './countdown.ts';
-import { rankRows } from './leaderboard.ts';
 import { currentStep, effectiveScore, groupTasks, learnerState, learnerSummary, summarise, type AttemptSummary } from './learner.ts';
 import {
   arrangeRows,
@@ -22,15 +21,11 @@ import type { EvaluationRow } from './types.ts';
 
 const now = Date.parse('2026-11-20T12:00:00Z');
 const inDays = (days: number) => new Date(now + days * 86_400_000).toISOString();
-const attempt = (over: Partial<AttemptSummary> = {}): AttemptSummary => ({
-  createdAt: inDays(-1),
-  status: 'done',
-  aiScore: 60,
-  overrideScore: null,
-  overridden: false,
-  challenged: false,
-  ...over,
-});
+const attempt = (over: Partial<AttemptSummary> = {}): AttemptSummary => {
+  const made = { createdAt: inDays(-1), status: 'done' as const, aiScore: 60, overrideScore: null, overridden: false, challenged: false, ...over };
+  // What `summarise()` works out: the Mentor's score, or the AI's once it has read.
+  return { ...made, counted: over.counted ?? made.overrideScore ?? (made.status === 'done' ? made.aiScore : null) };
+};
 const evaluation = (over: Partial<EvaluationRow> = {}): EvaluationRow => ({
   submission_id: 's',
   status: 'done',
@@ -39,7 +34,6 @@ const evaluation = (over: Partial<EvaluationRow> = {}): EvaluationRow => ({
   model: 'mock',
   override_score: null,
   override_note: null,
-  overridden_by: null,
   overridden_at: null,
   updated_at: inDays(0),
   attempts: 1,
@@ -257,16 +251,6 @@ test('a deadline gets more pressing as it nears', () => {
   assert.equal(urgency(now + 86_400_000, now), 'soon');
   assert.equal(urgency(now + 3_600_000, now), 'now');
   assert.equal(urgency(now - 1, now), 'now');
-});
-
-test('Learners on the same points share a place on the leaderboard', () => {
-  const row = (name: string, points: number, tasks = 1) => ({ name, points, tasks, average: points, is_viewer: false });
-  const ranked = rankRows([row('Dipa', 70), row('Ayesha', 150, 2), row('Tanvir', 90), row('Nusrat', 90), row('Rafi', 150, 3)]);
-  assert.deepEqual(
-    ranked.map((r) => `${r.rank} ${r.name}`),
-    ['1 Rafi', '1 Ayesha', '3 Nusrat', '3 Tanvir', '5 Dipa'],
-  );
-  assert.deepEqual(rankRows([]), []);
 });
 
 test('a Task has three steps, and a Learner is always on one of them', () => {

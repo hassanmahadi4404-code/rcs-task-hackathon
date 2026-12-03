@@ -20,8 +20,10 @@ import type { EvaluationRow, SessionRow, SubmissionRow, Submitter, TaskRow, Trac
 const TRACK = 'id, name, description, archived, upcoming, position';
 const SESSION = 'id, track_id, title, held_on, topic, position, date_tbc';
 const TASK = 'id, session_id, title, instructions, grading_criteria, deadline, formats, published_at';
+// Never `overridden_by`: it is the Mentor's email, and the database gives that
+// column to no signed-in person (`overriddenBy()` below is how a Mentor asks).
 const EVALUATION =
-  'submission_id, status, ai_score, ai_feedback, model, override_score, override_note, overridden_by, overridden_at, updated_at, attempts, next_attempt_at, failure_reason, flagged, challenged_at, challenge_note';
+  'submission_id, status, ai_score, ai_feedback, model, override_score, override_note, overridden_at, updated_at, attempts, next_attempt_at, failure_reason, flagged, challenged_at, challenge_note';
 const SUBMISSION = `id, task_id, member_id, body, file_path, file_size, created_at, evaluation:evaluations(${EVALUATION})`;
 
 /** PostgREST returns a to-one join as an object or a one-item list, by how it reads the key. */
@@ -141,6 +143,24 @@ export async function taskHasActingMentor(taskId: string): Promise<boolean> {
   const supabase = await supabaseServer();
   const { data } = await supabase.rpc('task_has_acting_mentor', { p_task: taskId });
   return data === true;
+}
+
+/**
+ * When the Mentors' say over a Task's Session ends; null while it has no end
+ * yet (a Session with no date and no Task) or for someone it is not for.
+ */
+export async function taskMentorWindow(taskId: string): Promise<number | null> {
+  const supabase = await supabaseServer();
+  const { data } = await supabase.rpc('task_mentor_window', { p_task: taskId });
+  const until = typeof data === 'string' ? Date.parse(data) : Number.NaN;
+  return Number.isFinite(until) ? until : null;
+}
+
+/** What this Learner typed for a Task and has not submitted yet: kept across a refusal without JavaScript. */
+export async function draftFor(memberId: string, taskId: string): Promise<string | null> {
+  const supabase = await supabaseServer();
+  const { data } = await supabase.from('submission_drafts').select('body').eq('member_id', memberId).eq('task_id', taskId).maybeSingle();
+  return (data?.body as string | undefined) ?? null;
 }
 
 /** How long the line for the AI is in front of a Submission the viewer may read; null otherwise. */
@@ -313,6 +333,13 @@ export async function mentorSubmission(scope: MentorScope, submissionId: string)
   };
 }
 
+/** Who had the Mentor's say on a Submission; null for anyone who is not a Mentor of its Session or an Officer. */
+export async function overriddenBy(submissionId: string): Promise<string | null> {
+  const supabase = await supabaseServer();
+  const { data } = await supabase.rpc('evaluation_overridden_by', { p_submission: submissionId });
+  return typeof data === 'string' ? data : null;
+}
+
 export interface TrackItem extends TrackRow {
   sessions: number;
 }
@@ -336,9 +363,16 @@ export async function trackById(trackId: string): Promise<TrackRow | null> {
 // Leaderboard
 // ---------------------------------------------------------------------------
 
-/** Names and totals from `public.leaderboard()`; empty for anyone it is not for. */
+/** Places and names from `public.leaderboard()`, with the numbers this viewer is given; empty for anyone it is not for. */
 export async function leaderboardRows(trackId: string | null): Promise<BoardRow[]> {
   const supabase = await supabaseServer();
   const { data } = await supabase.rpc('leaderboard', { p_track: trackId });
   return (data ?? []) as BoardRow[];
+}
+
+/** The Tracks somebody has a score in: the only ones worth a filter. */
+export async function leaderboardTrackIds(): Promise<string[]> {
+  const supabase = await supabaseServer();
+  const { data } = await supabase.rpc('leaderboard_tracks');
+  return ((data ?? []) as unknown[]).filter((id): id is string => typeof id === 'string');
 }

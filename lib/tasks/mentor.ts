@@ -18,8 +18,11 @@ import type { EvaluationRow, SubmissionRow } from './types.ts';
  * - `read`: the AI's Evaluation stands.
  * - `skipped`: an older attempt the AI was never asked to read, because the
  *   Learner sent a newer one first. Nothing to do.
+ * - `resubmitted`: the AI's read stands on the latest attempt, but a Mentor
+ *   had their say on an earlier one. That word no longer counts, so the
+ *   Mentor is asked to look at the new attempt (`workState`).
  */
-export type ReviewState = 'changed' | 'failed' | 'challenged' | 'flagged' | 'reading' | 'read' | 'skipped';
+export type ReviewState = 'changed' | 'failed' | 'challenged' | 'flagged' | 'reading' | 'read' | 'skipped' | 'resubmitted';
 
 type Reviewed = Pick<EvaluationRow, 'status' | 'override_score' | 'override_note' | 'flagged'> &
   Partial<Pick<EvaluationRow, 'failure_reason' | 'challenged_at'>>;
@@ -36,30 +39,46 @@ export function reviewState(evaluation: Reviewed | null): ReviewState {
 }
 
 export function needsPerson(state: ReviewState): boolean {
-  return state === 'failed' || state === 'flagged' || state === 'challenged';
+  return state === 'failed' || state === 'flagged' || state === 'challenged' || state === 'resubmitted';
 }
+
+const hasWord = (evaluation: Reviewed | null): boolean =>
+  Boolean(evaluation && (evaluation.override_score !== null || evaluation.override_note !== null));
 
 export interface LearnerWork<T> {
   memberId: string;
   latest: T;
   attempts: number;
+  /** A Mentor had their say on one of this Learner's attempts that is not the latest. */
+  earlierWord: boolean;
+}
+
+/** The state of one Learner's work at a Task: their latest attempt's, knowing what came before it. */
+export function workState(work: Pick<LearnerWork<{ evaluation: Reviewed | null }>, 'latest' | 'earlierWord'>): ReviewState {
+  const state = reviewState(work.latest.evaluation);
+  return state === 'read' && work.earlierWord ? 'resubmitted' : state;
 }
 
 /** Each Learner's newest Submission, with how many attempts they made. */
-export function latestPerLearner<T extends Pick<SubmissionRow, 'member_id' | 'created_at'>>(
+export function latestPerLearner<T extends Pick<SubmissionRow, 'member_id' | 'created_at'> & { evaluation?: Reviewed | null }>(
   submissions: readonly T[],
 ): LearnerWork<T>[] {
-  const byMember = new Map<string, LearnerWork<T>>();
+  const byMember = new Map<string, LearnerWork<T> & { words: number }>();
   for (const submission of submissions) {
+    const word = hasWord(submission.evaluation ?? null) ? 1 : 0;
     const seen = byMember.get(submission.member_id);
     if (!seen) {
-      byMember.set(submission.member_id, { memberId: submission.member_id, latest: submission, attempts: 1 });
+      byMember.set(submission.member_id, { memberId: submission.member_id, latest: submission, attempts: 1, earlierWord: false, words: word });
     } else {
       seen.attempts += 1;
+      seen.words += word;
       if (Date.parse(submission.created_at) > Date.parse(seen.latest.created_at)) seen.latest = submission;
     }
   }
-  return [...byMember.values()];
+  return [...byMember.values()].map(({ words, ...work }) => ({
+    ...work,
+    earlierWord: words - (hasWord(work.latest.evaluation ?? null) ? 1 : 0) > 0,
+  }));
 }
 
 export interface TaskStats {
@@ -79,8 +98,9 @@ export function taskStats(
   let late = 0;
   let reading = 0;
   let attention = 0;
-  for (const { latest } of work) {
-    const state = reviewState(latest.evaluation);
+  for (const entry of work) {
+    const { latest } = entry;
+    const state = workState(entry);
     if (lateBy(latest.created_at, deadline) > 0) late += 1;
     if (state === 'reading') reading += 1;
     if (needsPerson(state)) attention += 1;
@@ -134,7 +154,8 @@ export function reviewRows<T extends Pick<SubmissionRow, 'member_id' | 'created_
   submitters: readonly { member_id: string; name: string; roll: string }[],
   deadline: string,
 ): ReviewRow<T>[] {
-  return latestPerLearner(submissions).map(({ memberId, latest, attempts }) => {
+  return latestPerLearner(submissions).map((entry) => {
+    const { memberId, latest, attempts } = entry;
     const person = submitters.find((submitter) => submitter.member_id === memberId);
     const evaluation = latest.evaluation;
     const settled = evaluation && evaluation.status !== 'pending';
@@ -144,7 +165,7 @@ export function reviewRows<T extends Pick<SubmissionRow, 'member_id' | 'created_
       roll: person?.roll ?? '',
       latest,
       attempts,
-      state: reviewState(evaluation),
+      state: workState(entry),
       late: lateBy(latest.created_at, deadline),
       score: evaluation?.override_score ?? (settled ? (evaluation.ai_score ?? null) : null),
       aiScore: evaluation?.ai_score ?? null,
@@ -216,7 +237,7 @@ export function overview(items: readonly OverviewSession[], now: number, isOffic
         result.deadlines.push({ taskId: task.id, title: task.title, sessionTitle: session.title, deadline: task.deadline });
       }
       const work = latestPerLearner(submissions.filter((submission) => submission.task_id === task.id));
-      const states = work.map((entry) => reviewState(entry.latest.evaluation));
+      const states = work.map(workState);
       result.reading += states.filter((state) => state === 'reading').length;
       const count = states.filter(needsPerson).length;
       if (count > 0) result.attention.push({ taskId: task.id, title: task.title, count });

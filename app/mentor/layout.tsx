@@ -7,7 +7,7 @@ import GatePanel from '@/components/admin/GatePanel';
 import RouteFocus from '@/components/chrome/RouteFocus';
 import { skipLink } from '@/content/site';
 import { mentorCopy, mentorNav, taskPaths } from '@/content/tasks';
-import { fill } from '@/lib/admin-payments';
+import { fill } from '@/lib/tasks/fill';
 import { mentorScope } from '@/lib/tasks/data';
 import { viewerAt } from '@/lib/tasks/viewer';
 
@@ -30,7 +30,7 @@ export default async function MentorLayout({ children }: { children: React.React
   const copy = mentorCopy.notInvited;
 
   return (
-    <div className="admin">
+    <div className="admin task-admin">
       <a className="skip-link" href={skipLink.href}>
         {skipLink.label}
       </a>

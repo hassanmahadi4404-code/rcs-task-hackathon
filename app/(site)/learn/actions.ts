@@ -9,30 +9,8 @@ import { after } from 'next/server';
 import { learnCopy, taskPaths } from '@/content/tasks';
 import { requireViewer, supabaseServer } from '@/lib/auth';
 import { isUuid, submissionPath } from '@/lib/tasks/files';
-import { readSubmissionForm } from '@/lib/tasks/forms';
 import { drainQueue } from '@/lib/tasks/run-evaluation';
-
-export type SubmitError = keyof typeof learnCopy.errors;
-
-/** What the form shows after a refusal: the reason, and the text that was typed. */
-export interface SubmitState {
-  error: SubmitError | null;
-  body: string;
-}
-
-/**
- * How long handing in waits for the first read before it shows the receipt.
- * The mock evaluator and a quick model finish inside it, so the Learner lands
- * on their feedback; a slow one carries on after the response.
- */
-const FIRST_READ_WAIT_MS = 3500;
-
-const isSubmitError = (word: string): word is SubmitError => word in learnCopy.errors;
-
-/** The database raises one word per refusal (`submissions_before_insert()`). */
-function refusal(message: string | undefined): SubmitError {
-  return message && isSubmitError(message) ? message : 'unknown';
-}
+import { firstRead, receiptPath, saveSubmission, type SubmitError, type SubmitState } from '@/lib/tasks/submit';
 
 /**
  * A signed URL for the browser to put one file straight into Storage. Vercel
@@ -59,56 +37,20 @@ export async function requestUpload(
 }
 
 /**
- * Hand in one attempt. The work is saved before anything else happens: the
- * AI's read comes after, and whether it succeeds, fails or is slow, the
- * Submission is already there and the Learner is told so.
+ * Hand in one attempt, from the form with JavaScript on (`lib/tasks/submit.ts`
+ * saves it; a browser without JavaScript posts to the route beside the Task's
+ * page, which saves it the same way).
  */
 export async function submitWork(_previous: SubmitState, form: FormData): Promise<SubmitState> {
   const viewer = await requireViewer();
-  const body = String(form.get('body') ?? '');
-  const fail = (error: SubmitError): SubmitState => ({ error, body });
-  if (!viewer.memberId) return fail('not_a_member');
+  const saved = await saveSubmission(viewer, form);
+  if (!saved.ok) return { error: saved.error, body: String(form.get('body') ?? '') };
 
-  const read = readSubmissionForm(form);
-  if (!read.ok) return fail(refusal(Object.values(read.errors)[0]));
-  const { taskId, clientKey, file, uploadedPath } = read.values;
-  const supabase = await supabaseServer();
-
-  // Without JavaScript a small file comes with the form; put it where the
-  // browser would have. If that fails, the insert below names the reason.
-  let filePath = uploadedPath;
-  if (file) {
-    filePath = submissionPath(taskId, viewer.memberId, randomUUID(), file.name);
-    await supabase.storage
-      .from('submissions')
-      .upload(filePath, file, { contentType: file.type || 'application/octet-stream', upsert: false });
-  }
-
-  const saved = await supabase
-    .from('submissions')
-    .insert({ task_id: taskId, member_id: viewer.memberId, body: read.values.body, file_path: filePath, client_key: clientKey })
-    .select('id')
-    .single();
-
-  let submissionId = saved.data?.id as string | undefined;
-  let again = false;
-  if (saved.error?.code === '23505') {
-    // This attempt was already saved: a retry after a lost response, or a double click.
-    const existing = await supabase.from('submissions').select('id').eq('client_key', clientKey).maybeSingle();
-    submissionId = existing.data?.id as string | undefined;
-    again = true;
-  }
-  if (!submissionId) return fail(refusal(saved.error?.message));
-
-  // Move the line. If this Submission is near the front it is read now; if not,
-  // whoever is in front is, and this one's turn comes sooner for it.
-  const firstRead = drainQueue();
-  after(() => firstRead);
-  await Promise.race([firstRead, new Promise((resolve) => setTimeout(resolve, FIRST_READ_WAIT_MS))]);
-
-  const path = taskPaths.learnTask(taskId);
+  const reading = await firstRead();
+  after(() => reading);
+  const path = taskPaths.learnTask(saved.taskId);
   revalidatePath(path);
-  redirect(`${path}?received=${submissionId}${again ? '&again=1' : ''}#your-work`);
+  redirect(receiptPath(path, saved));
 }
 
 /**

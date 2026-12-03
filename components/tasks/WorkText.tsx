@@ -6,7 +6,7 @@
  */
 
 import { learnCopy } from '@/content/tasks';
-import { fill } from '@/lib/admin-payments';
+import { fill } from '@/lib/tasks/fill';
 import { foldWork } from '@/lib/tasks/work';
 
 export default function WorkText({ text }: { text: string }) {

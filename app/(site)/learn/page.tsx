@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import PageShell from '@/components/chrome/PageShell';
 import LearnNav from '@/components/tasks/LearnNav';
 import LearnOutsider from '@/components/tasks/LearnOutsider';
+import LearnShell from '@/components/tasks/LearnShell';
 import SectionHeading from '@/components/tasks/SectionHeading';
 import TaskCard from '@/components/tasks/TaskCard';
 import { learnCopy, learnPage, taskPaths } from '@/content/tasks';
@@ -50,7 +50,7 @@ export default async function LearnPage() {
   const finished = groups.finished.map((entry) => entry.item);
 
   return (
-    <PageShell page={learnPage}>
+    <LearnShell page={learnPage}>
       <section className="section" aria-labelledby="running">
         <div className="section__inner">
           <LearnNav current="tasks" hasMentorArea={hasMentorArea} />
@@ -89,6 +89,6 @@ export default async function LearnPage() {
           {finished.length > 0 ? <TaskList items={finished} now={now} /> : <p className="learn-empty">{empty.finished}</p>}
         </div>
       </section>
-    </PageShell>
+    </LearnShell>
   );
 }

@@ -20,6 +20,8 @@ export interface TextFieldProps {
   maxLength?: number;
   min?: number;
   max?: number;
+  /** A field for a few characters, such as a score: as wide as what goes in it, not as the form. */
+  short?: boolean;
   onChange?: (value: string) => void;
 }
 
@@ -32,6 +34,7 @@ export default function TextField({
   type = 'text',
   rows,
   options,
+  short,
   onChange,
   ...rest
 }: TextFieldProps) {
@@ -48,7 +51,7 @@ export default function TextField({
   };
 
   return (
-    <p className="admin-field" data-invalid={error ? true : undefined}>
+    <p className="admin-field" data-invalid={error ? true : undefined} data-short={short || undefined}>
       <label className="admin-field__label" htmlFor={id}>
         {label}
       </label>

@@ -7,18 +7,16 @@
 import Link from 'next/link';
 
 import { signOut } from '@/app/sign-in/actions';
-import PageShell from '@/components/chrome/PageShell';
-import { learnCopy, learnPage, taskPaths } from '@/content/tasks';
-import { fill } from '@/lib/admin-payments';
+import LearnShell from '@/components/tasks/LearnShell';
+import { learnCopy, taskPaths } from '@/content/tasks';
+import { fill } from '@/lib/tasks/fill';
 
 const copy = learnCopy.outsider;
 
 export default function LearnOutsider({ email, hasMentorArea }: { email: string; hasMentorArea: boolean }) {
   return (
-    <PageShell
-      page={{ ...learnPage, eyebrow: copy.eyebrow, title: copy.title, lede: fill(copy.body, { email }), caption: copy.eyebrow }}
-    >
-      <section className="section">
+    <LearnShell page={{ eyebrow: copy.eyebrow, title: copy.title, lede: fill(copy.body, { email }), caption: copy.caption }}>
+      <section className="section learn-outsider">
         <div className="section__inner">
           <form action={signOut} className="learn-actions">
             {hasMentorArea && (
@@ -37,6 +35,6 @@ export default function LearnOutsider({ email, hasMentorArea }: { email: string;
           </form>
         </div>
       </section>
-    </PageShell>
+    </LearnShell>
   );
 }

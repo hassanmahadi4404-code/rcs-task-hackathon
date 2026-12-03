@@ -1,34 +1,45 @@
 /**
- * The leaderboard's order. The database adds the scores up
- * (`public.leaderboard()`); this gives each Learner a place, with Learners on
- * the same points sharing one, the way a race is called: 1, 2, 2, 4.
+ * The leaderboard, as a page draws it. The database decides everything that
+ * matters (`public.leaderboard()`): who is on it, in what place, and which
+ * numbers a viewer is given. This only arranges those rows.
  *
  * No `@/` imports: Node's test runner executes this file directly.
  */
 
 export interface BoardRow {
+  /** Learners on the same points share a place, the way a race is called: 1, 2, 2, 4. */
+  place: number;
   name: string;
-  /** The scores of the Learner's latest attempt at each Task, added up. */
-  points: number;
-  /** How many Tasks those points come from. */
-  tasks: number;
-  average: number;
+  /**
+   * The scores that stand on the Learner's latest attempts, added up. Null
+   * when every score in view comes from one Task: a total would be that
+   * Task's score, so only the order is given, and each viewer their own.
+   */
+  points: number | null;
+  /** How many Tasks the points come from, and their average: the viewer's own row only. */
+  tasks: number | null;
+  average: number | null;
   /** This row is the person looking. */
   is_viewer: boolean;
 }
 
-export interface RankedRow extends BoardRow {
-  rank: number;
+export interface Board {
+  /** Best first; within a place, by name. */
+  rows: BoardRow[];
+  /** The first three rows. */
+  podium: BoardRow[];
+  mine: BoardRow | null;
+  /** False while other Learners' points are held back. */
+  showsPoints: boolean;
 }
 
-export function rankRows(rows: readonly BoardRow[]): RankedRow[] {
-  const ordered = [...rows].sort(
-    (a, b) => b.points - a.points || b.tasks - a.tasks || a.name.localeCompare(b.name, 'en'),
-  );
-  const ranked: RankedRow[] = [];
-  ordered.forEach((row, index) => {
-    const above = ranked[index - 1];
-    ranked.push({ ...row, rank: above && above.points === row.points ? above.rank : index + 1 });
-  });
-  return ranked;
+export function board(rows: readonly BoardRow[]): Board {
+  const ordered = [...rows].sort((a, b) => a.place - b.place || a.name.localeCompare(b.name, 'en'));
+  const others = ordered.filter((row) => !row.is_viewer);
+  return {
+    rows: ordered,
+    podium: ordered.slice(0, 3),
+    mine: ordered.find((row) => row.is_viewer) ?? null,
+    showsPoints: others.length === 0 || others.some((row) => row.points !== null),
+  };
 }

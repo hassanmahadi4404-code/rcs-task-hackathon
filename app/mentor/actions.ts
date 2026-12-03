@@ -38,6 +38,13 @@ const id = (form: FormData, name: string): string | null => {
 // Tracks (Officers)
 // ---------------------------------------------------------------------------
 
+/**
+ * The page a refused change came from, with the reason in its address
+ * (`components/tasks/WindowNotice.tsx` reads it), so the Mentor is told why
+ * nothing happened whether or not the page has JavaScript.
+ */
+const refusedAt = (path: string, why: 'window' | 'latest', anchor = ''): string => `${path}?refused=${why}${anchor}`;
+
 export async function saveTrack(_previous: FormState, form: FormData): Promise<FormState> {
   await requireViewer();
   const read = readTrackForm(form);
@@ -143,10 +150,13 @@ export async function saveTask(_previous: FormState, form: FormData): Promise<Fo
   const supabase = await supabaseServer();
   const taskId = id(form, 'id');
   let saved: string | undefined;
+  // Where to say so if the database refuses: the page this form was opened from.
+  let stale: string | undefined;
 
   if (taskId) {
     const existing = await taskContext(await mentorScope(viewer), taskId);
     if (!existing) return refused(form, { form: 'not_allowed' });
+    stale = refusedAt(taskPaths.task(taskId), 'window');
     // Publishing again does not move the moment it was first published.
     const published_at = published ? (existing.task.published_at ?? new Date().toISOString()) : null;
     const { data } = await supabase.from('tasks').update({ ...values, published_at }).eq('id', taskId).select('id');
@@ -154,6 +164,7 @@ export async function saveTask(_previous: FormState, form: FormData): Promise<Fo
   } else {
     const sessionId = id(form, 'session_id');
     if (!sessionId) return refused(form, { form: 'unknown' });
+    stale = refusedAt(taskPaths.session(sessionId), 'window');
     const { data } = await supabase
       .from('tasks')
       .insert({ ...values, session_id: sessionId, published_at: published ? new Date().toISOString() : null })
@@ -161,7 +172,8 @@ export async function saveTask(_previous: FormState, form: FormData): Promise<Fo
     saved = data?.[0]?.id as string | undefined;
   }
   // No row back means a policy said no: the window has closed, or it never was theirs.
-  if (!saved) return refused(form, { form: 'not_allowed' });
+  // The form may not be drawn any more, so the page it came from says so (E10).
+  if (!saved) redirect(stale ?? taskPaths.sessions);
 
   revalidatePath(taskPaths.task(saved));
   redirect(taskPaths.task(saved));
@@ -175,14 +187,15 @@ export async function deleteTask(form: FormData): Promise<void> {
   const supabase = await supabaseServer();
   const { data } = await supabase.from('tasks').delete().eq('id', taskId).select('id');
   revalidatePath(taskPaths.session(sessionId));
-  redirect(data?.length ? taskPaths.session(sessionId) : taskPaths.task(taskId));
+  // Still there: the window has closed, or it has Submissions. The page says which.
+  redirect(data?.length ? taskPaths.session(sessionId) : refusedAt(taskPaths.task(taskId), 'window'));
 }
 
 // ---------------------------------------------------------------------------
 // Evaluations: the Mentor's word, and asking the AI again
 // ---------------------------------------------------------------------------
 
-const OVERRIDE_REFUSALS = ['override_empty', 'score_out_of_range', 'note_too_long', 'not_allowed'];
+const OVERRIDE_REFUSALS = ['override_empty', 'score_out_of_range', 'note_too_long', 'not_allowed', 'not_latest'];
 
 export async function saveOverride(_previous: FormState, form: FormData): Promise<FormState> {
   await requireViewer();
@@ -197,6 +210,10 @@ export async function saveOverride(_previous: FormState, form: FormData): Promis
     p_score: read.values.score,
     p_note: read.values.note,
   });
+  // A window that closed, or a newer attempt, takes the form off the page; an
+  // error returned to a form that is no longer drawn is said to nobody (E10).
+  if (error?.message === 'not_allowed') redirect(refusedAt(taskPaths.submission(submissionId), 'window', '#override'));
+  if (error?.message === 'not_latest') redirect(refusedAt(taskPaths.submission(submissionId), 'latest', '#override'));
   if (error) return refused(form, { form: OVERRIDE_REFUSALS.includes(error.message) ? error.message : 'unknown' });
 
   revalidatePath(taskPaths.submission(submissionId));
@@ -208,8 +225,9 @@ export async function clearOverride(form: FormData): Promise<void> {
   const submissionId = id(form, 'submission_id');
   if (!submissionId) return;
   const supabase = await supabaseServer();
-  await supabase.rpc('clear_evaluation_override', { p_submission: submissionId });
+  const { error } = await supabase.rpc('clear_evaluation_override', { p_submission: submissionId });
   revalidatePath(taskPaths.submission(submissionId));
+  if (error) redirect(refusedAt(taskPaths.submission(submissionId), 'window', '#override'));
 }
 
 /** Throw the AI's read away and ask again; the database refuses anyone without a say. */
@@ -222,6 +240,7 @@ export async function rerunEvaluation(form: FormData): Promise<void> {
   // It goes back in the line by when it was submitted, so it is usually at the front.
   if (!error) await drainQueue({ max: 1 });
   revalidatePath(taskPaths.submission(submissionId));
+  if (error) redirect(refusedAt(taskPaths.submission(submissionId), 'window', '#ai'));
 }
 
 /** Run the Evaluations of one Task that are waiting and due. */

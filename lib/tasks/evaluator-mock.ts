@@ -7,13 +7,20 @@
  * same marks, and the feedback names the criteria and the words it looked
  * for, so the pages built on an Evaluation can be seen working without a model.
  *
+ * It reads text and nothing else. A PDF or an image is a file it cannot open,
+ * and it says so instead of marking bytes it never read: with no text beside
+ * the file there is nothing to mark, so it fails as `unreadable` and the work
+ * goes to the Mentor; with text, the text is marked and the feedback says the
+ * file was left out.
+ *
  * No `@/` imports: Node's test runner executes this file directly.
  */
 
 import { mockFeedback as copy } from '../../content/tasks.ts';
-import { fill } from '../admin-payments.ts';
 import type { EvaluationInput, EvaluationResult } from '../evaluation-contract.ts';
 import { criteriaToMark, scoreFrom, type Criterion } from './criteria.ts';
+import { EvaluatorError } from './evaluator-error.ts';
+import { fill } from './fill.ts';
 import { writeFeedback, type FeedbackItem } from './feedback.ts';
 
 export const MOCK_MODEL = 'mock';
@@ -27,7 +34,6 @@ const COMMON = new Set([
 
 /** Words of work that count as a full answer; fewer earn less. */
 const FULL_ANSWER_WORDS = 120;
-const FULL_FILE_BYTES = 20_000;
 /** Below this there is nothing to mark. */
 const MIN_WORDS = 4;
 
@@ -83,19 +89,22 @@ export function mockEvaluate(input: EvaluationInput): EvaluationResult {
   const fileText = submission.file && fileIsText ? new TextDecoder().decode(submission.file.bytes) : '';
   const work = `${submission.text ?? ''}\n${fileText}`.toLowerCase();
   const words = work.match(/[a-z0-9]+/g)?.length ?? 0;
-  const binaryBytes = submission.file && !fileIsText ? submission.file.bytes.length : 0;
+  const unreadFile = submission.file !== null && !fileIsText;
 
-  const effort =
-    words < MIN_WORDS && binaryBytes === 0
-      ? 0
-      : Math.min(1, words / FULL_ANSWER_WORDS + binaryBytes / FULL_FILE_BYTES);
+  // A file it cannot open and no text to speak of: it has read nothing, so it marks nothing.
+  if (unreadFile && words < MIN_WORDS) {
+    throw new EvaluatorError('unreadable', 'The mock evaluator reads text only, and this Submission is a file it cannot open.');
+  }
+
+  const effort = words < MIN_WORDS ? 0 : Math.min(1, words / FULL_ANSWER_WORDS);
 
   let seed = hash(FNV_OFFSET, encoder.encode(`${task.title}\n${task.instructions}\n${task.gradingCriteria}\n${work}`));
   if (submission.file) seed = hash(seed, submission.file.bytes);
 
   const items = criteria.map((criterion, index) => mark(criterion, index, work, effort, seed));
   const weakest = [...items].sort((a, b) => a.points / a.max - b.points / b.max)[0];
-  const nextStep = effort === 0 ? copy.nextWhenThin : fill(copy.next, { label: weakest.label });
+  const next = effort === 0 ? copy.nextWhenThin : fill(copy.next, { label: weakest.label });
+  const nextStep = unreadFile ? `${copy.fileNotRead} ${next}` : next;
 
   return {
     score: scoreFrom(criteria, items.map((item) => item.points)),

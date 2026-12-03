@@ -14,7 +14,7 @@ import ActionBar from '@/components/admin/ActionBar';
 import FormSection from '@/components/admin/FormSection';
 import TextField from '@/components/tasks/TextField';
 import { mentorCopy } from '@/content/tasks';
-import { fill } from '@/lib/admin-payments';
+import { fill } from '@/lib/tasks/fill';
 import { parseCriteria, totalPoints } from '@/lib/tasks/criteria';
 import { emptyFormState } from '@/lib/tasks/forms';
 

@@ -7,9 +7,10 @@ import StatusPill from '@/components/admin/StatusPill';
 import EvaluationCard from '@/components/tasks/EvaluationCard';
 import WorkText from '@/components/tasks/WorkText';
 import { learnCopy, taskPaths } from '@/content/tasks';
-import { fill } from '@/lib/admin-payments';
+import { fill } from '@/lib/tasks/fill';
 import { formatDateTime, formatSpan, lateBy } from '@/lib/tasks/deadlines';
 import { fileKind, fileNameOf, formatBytes } from '@/lib/tasks/files';
+import type { EarlierWord } from '@/lib/tasks/learner';
 import type { QueueEstimate } from '@/lib/tasks/queue';
 import type { SubmissionRow } from '@/lib/tasks/types';
 
@@ -29,9 +30,11 @@ export interface AttemptProps {
   latest?: boolean;
   /** Who answers a challenge here. */
   answeredBy?: 'mentor' | 'officer';
+  /** A Mentor had their say on an older attempt, which no longer counts: said here so it is never missed. */
+  earlierWord?: EarlierWord | null;
 }
 
-export default function Attempt({ submission, number, deadline, now, heading: Heading, queue, latest = false, answeredBy }: AttemptProps) {
+export default function Attempt({ submission, number, deadline, now, heading: Heading, queue, latest = false, answeredBy, earlierWord }: AttemptProps) {
   const late = lateBy(submission.created_at, deadline);
   const fileName = submission.file_path ? fileNameOf(submission.file_path) : null;
 
@@ -44,6 +47,17 @@ export default function Attempt({ submission, number, deadline, now, heading: He
         </StatusPill>
         <p className="learn-attempt__when">{fill(copy.received, { when: formatDateTime(submission.created_at) })}</p>
       </div>
+
+      {earlierWord && (
+        <div className="learn-notice" role="note">
+          <p>
+            {earlierWord.score !== null
+              ? fill(learnCopy.task.earlierWord.scored, { n: String(earlierWord.attempt), score: String(earlierWord.score) })
+              : fill(learnCopy.task.earlierWord.noted, { n: String(earlierWord.attempt) })}{' '}
+            {learnCopy.task.earlierWord.link}
+          </p>
+        </div>
+      )}
 
       {submission.body && (
         <div className="learn-attempt__part">

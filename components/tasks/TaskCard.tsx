@@ -11,10 +11,10 @@ import Link from 'next/link';
 import StatusPill from '@/components/admin/StatusPill';
 import Countdown from '@/components/tasks/Countdown';
 import { learnCopy, taskPaths } from '@/content/tasks';
-import { fill } from '@/lib/admin-payments';
+import { fill } from '@/lib/tasks/fill';
 import type { LearnerTask } from '@/lib/tasks/data';
 import { closesAt, formatDateTime, formatSpan, lateBy, taskPhase } from '@/lib/tasks/deadlines';
-import { effectiveScore, learnerState, summarise } from '@/lib/tasks/learner';
+import { learnerState, summarise } from '@/lib/tasks/learner';
 
 const { card } = learnCopy;
 
@@ -24,7 +24,8 @@ export default function TaskCard({ item, now }: { item: LearnerTask; now: number
   const status = learnCopy.state[learnerState(task.deadline, attempts, now)];
   const phase = taskPhase(task.deadline, now);
   const latest = submissions[0];
-  const score = attempts[0] && attempts[0].status !== 'pending' ? effectiveScore(attempts[0]) : null;
+  // The score that counts; none while the AI is reading, or while its score waits for a Mentor.
+  const score = attempts[0]?.counted ?? null;
 
   const due = formatDateTime(task.deadline);
   const closes = formatDateTime(closesAt(task.deadline));

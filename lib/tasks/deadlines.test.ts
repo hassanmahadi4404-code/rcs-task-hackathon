@@ -63,7 +63,12 @@ test('distances read the way people say them', () => {
   const now = at('2026-11-20T12:00:00Z');
   assert.equal(formatRelative('2026-11-23T13:00:00Z', now), 'in 3 days');
   assert.equal(formatRelative('2026-11-20T09:30:00Z', now), '2 hours ago');
-  assert.equal(formatRelative('2026-11-20T12:00:20Z', now), 'in 1 minute');
+  assert.equal(formatRelative('2026-11-20T12:01:20Z', now), 'in 1 minute');
+  // E3: the first retry is ten seconds away, and the page must not call that a minute.
+  assert.equal(formatRelative('2026-11-20T12:00:10Z', now), 'in 10 seconds');
+  assert.equal(formatRelative('2026-11-20T12:00:28Z', now), 'in 30 seconds');
+  assert.equal(formatRelative('2026-11-20T12:00:01Z', now), 'in 5 seconds');
+  assert.equal(formatRelative('2026-11-20T11:59:40Z', now), '20 seconds ago');
   assert.equal(formatSpan(2 * DAY_MS + 5), '2 days');
   assert.equal(formatSpan(60 * 60 * 1000), '1 hour');
   assert.equal(formatSpan(10), '1 minute');

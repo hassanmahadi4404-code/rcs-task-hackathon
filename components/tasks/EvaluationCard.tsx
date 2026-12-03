@@ -12,9 +12,10 @@ import ChallengeForm from '@/components/tasks/ChallengeForm';
 import EvaluationWatch from '@/components/tasks/EvaluationWatch';
 import FeedbackList from '@/components/tasks/FeedbackList';
 import { learnCopy } from '@/content/tasks';
-import { fill } from '@/lib/admin-payments';
+import { fill } from '@/lib/tasks/fill';
 import { formatDateTime, formatRelative } from '@/lib/tasks/deadlines';
 import { pendingWhy, pollDelay } from '@/lib/tasks/evaluation-view';
+import { awaitsMentor } from '@/lib/tasks/learner';
 import { queuePollDelay, waitParts, type QueueEstimate } from '@/lib/tasks/queue';
 import { MAX_RUNS } from '@/lib/tasks/retry';
 import type { EvaluationRow } from '@/lib/tasks/types';
@@ -117,6 +118,8 @@ export default function EvaluationCard({
 }) {
   const superseded = evaluation.failure_reason === 'superseded';
   const overridden = evaluation.override_score !== null || evaluation.override_note !== null;
+  // The AI doubted this work, so its score counts for nothing until a Mentor has looked.
+  const held = awaitsMentor(evaluation);
 
   return (
     <div className="learn-evaluation" role="region" aria-label={copy.region} aria-live="polite">
@@ -152,10 +155,13 @@ export default function EvaluationCard({
               <p className="task-feedback__plain">{evaluation.challenge_note}</p>
             </div>
           )}
+          {held && (
+            <div className="learn-notice" data-tone="quiet">
+              <p>{copy.awaitsMentor}</p>
+            </div>
+          )}
           <FeedbackList feedback={evaluation.ai_feedback} />
-          <p className="learn-note">
-            {copy.aiNote} {evaluation.model && fill(copy.model, { model: evaluation.model })}
-          </p>
+          <p className="learn-note">{copy.aiNote}</p>
         </div>
       )}
     </div>

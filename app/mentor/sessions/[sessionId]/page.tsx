@@ -10,8 +10,9 @@ import RowList, { ListGroup, Row } from '@/components/admin/RowList';
 import StatusPill from '@/components/admin/StatusPill';
 import Countdown from '@/components/tasks/Countdown';
 import MentorForm from '@/components/tasks/MentorForm';
+import WindowNotice, { readRefusal, RefusedNotice } from '@/components/tasks/WindowNotice';
 import { formatCopy, learnCopy, mentorCopy, taskPaths } from '@/content/tasks';
-import { fill } from '@/lib/admin-payments';
+import { fill } from '@/lib/tasks/fill';
 import { mentorScope, mentorSession } from '@/lib/tasks/data';
 import { formatDate, formatDateTime, sessionEditUntil, sessionPhase } from '@/lib/tasks/deadlines';
 import { isUuid } from '@/lib/tasks/files';
@@ -24,6 +25,7 @@ const copy = mentorCopy.session;
 
 interface Props {
   params: Promise<{ sessionId: string }>;
+  searchParams: Promise<{ refused?: string | string[] }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -34,8 +36,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /** One Session: its window, its Tasks with how much came in, and its Mentors. */
-export default async function SessionPage({ params }: Props) {
+export default async function SessionPage({ params, searchParams }: Props) {
   const { sessionId } = await params;
+  const { refused } = await searchParams;
   const { viewer, scope } = await mentorAccess(taskPaths.session(sessionId));
   const item = isUuid(sessionId) ? await mentorSession(scope, sessionId) : null;
   if (!item) notFound();
@@ -51,9 +54,7 @@ export default async function SessionPage({ params }: Props) {
     ? scope.isOfficer
       ? copy.window.officerUnscheduled
       : copy.window.mentorUnscheduled
-    : fill(scope.isOfficer ? copy.window.officer : canEdit ? copy.window.mentorOpen : copy.window.mentorClosed, {
-        until: formatDateTime(until),
-      });
+    : fill(scope.isOfficer ? copy.window.officer : copy.window.mentorOpen, { until: formatDateTime(until) });
 
   return (
     <>
@@ -86,7 +87,8 @@ export default async function SessionPage({ params }: Props) {
             <p>{session.topic}</p>
           </div>
         )}
-        <p className="admin-now__line">{window}</p>
+        <RefusedNotice why={readRefusal(refused)} />
+        {canEdit ? <p className="admin-now__line">{window}</p> : <WindowNotice until={until} />}
       </PageHeader>
 
       <ListGroup id="tasks" label={copy.tasks.title} count={tasks.length} note={copy.tasks.note}>

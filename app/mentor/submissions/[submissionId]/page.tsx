@@ -10,12 +10,13 @@ import RowList, { ListGroup, Row } from '@/components/admin/RowList';
 import StatusPill from '@/components/admin/StatusPill';
 import FeedbackList from '@/components/tasks/FeedbackList';
 import OverrideForm from '@/components/tasks/OverrideForm';
+import WindowNotice, { readRefusal, RefusedNotice } from '@/components/tasks/WindowNotice';
 import { mentorCopy, taskPaths } from '@/content/tasks';
-import { fill } from '@/lib/admin-payments';
-import { mentorSubmission } from '@/lib/tasks/data';
+import { fill } from '@/lib/tasks/fill';
+import { mentorSubmission, overriddenBy } from '@/lib/tasks/data';
 import { formatDateTime, formatRelative, formatSpan, lateBy, sessionEditUntil } from '@/lib/tasks/deadlines';
 import { fileKind, fileNameOf, formatBytes, isUuid } from '@/lib/tasks/files';
-import { reviewState } from '@/lib/tasks/mentor';
+import { reviewState, workState } from '@/lib/tasks/mentor';
 import { mentorAccess } from '@/lib/tasks/mentor-page';
 import { requestNow } from '@/lib/tasks/now';
 import type { EvaluationRow } from '@/lib/tasks/types';
@@ -48,7 +49,12 @@ function AiRead({ evaluation, now }: { evaluation: EvaluationRow; now: number })
   }
   return (
     <>
-      {evaluation.flagged && <p className="task-flag">{copy.ai.flagged}</p>}
+      {evaluation.flagged && (
+        <p className="task-flag">
+          {copy.ai.flagged}
+          {evaluation.override_score === null && evaluation.override_note === null && ` ${copy.ai.flaggedHeld}`}
+        </p>
+      )}
       <dl className="task-facts">
         <div>
           <dt>{copy.ai.score}</dt>
@@ -64,8 +70,14 @@ function AiRead({ evaluation, now }: { evaluation: EvaluationRow; now: number })
 }
 
 /** One Submission: the work as handed in, the AI's read of it, and the Mentor's word. */
-export default async function MentorSubmissionPage({ params }: { params: Promise<{ submissionId: string }> }) {
-  const { submissionId } = await params;
+export default async function MentorSubmissionPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ submissionId: string }>;
+  searchParams: Promise<{ refused?: string }>;
+}) {
+  const [{ submissionId }, { refused }] = await Promise.all([params, searchParams]);
   const { scope } = await mentorAccess(taskPaths.submission(submissionId));
   const work = isUuid(submissionId) ? await mentorSubmission(scope, submissionId) : null;
   if (!work) notFound();
@@ -73,12 +85,21 @@ export default async function MentorSubmissionPage({ params }: { params: Promise
   const { submission, submitter, task, session, deadlines, attempts } = work;
   const { evaluation } = submission;
   const now = requestNow();
-  const canEdit = scope.isOfficer || now <= sessionEditUntil(session.held_on, deadlines, session.date_tbc);
+  const until = sessionEditUntil(session.held_on, deadlines, session.date_tbc);
+  const canEdit = scope.isOfficer || now <= until;
   const late = lateBy(submission.created_at, task.deadline);
-  const state = mentorCopy.task.state[reviewState(evaluation)];
   const fileName = submission.file_path ? fileNameOf(submission.file_path) : null;
   const number = attempts.findIndex((attempt) => attempt.id === submission.id) + 1;
-  const overridden = evaluation ? evaluation.override_score !== null || evaluation.override_note !== null : false;
+  const hasWord = (attempt: (typeof attempts)[number]) =>
+    attempt.evaluation ? attempt.evaluation.override_score !== null || attempt.evaluation.override_note !== null : false;
+  const overridden = hasWord(submission);
+  // The latest attempt is the one that counts, so it is the only one a Mentor has their say on.
+  const latest = attempts[attempts.length - 1];
+  const isLatest = latest.id === submission.id;
+  // A word on an older attempt no longer counts once there is a newer one; it must not go unseen.
+  const spokenEarlier = isLatest ? [...attempts.slice(0, -1)].reverse().find(hasWord) : undefined;
+  const state = mentorCopy.task.state[isLatest ? workState({ latest: submission, earlierWord: Boolean(spokenEarlier) }) : reviewState(evaluation)];
+  const setBy = overridden ? await overriddenBy(submission.id) : null;
 
   return (
     <>
@@ -96,6 +117,8 @@ export default async function MentorSubmissionPage({ params }: { params: Promise
             {late > 0 ? fill(copy.facts.late, { late: formatSpan(late) }) : copy.facts.onTime}
           </StatusPill>
         </div>
+        <RefusedNotice why={readRefusal(refused)} />
+        {!canEdit && <WindowNotice until={until} />}
         <dl className="task-facts">
           <div>
             <dt>{copy.facts.learner}</dt>
@@ -161,30 +184,27 @@ export default async function MentorSubmissionPage({ params }: { params: Promise
       </FormSection>
 
       <FormSection id="override" title={copy.override.title} description={copy.override.description} wide>
-        {overridden && evaluation?.overridden_by && evaluation.overridden_at && (
+        {overridden && evaluation?.overridden_at && (
           <p className="admin-now__line" role="status">
-            {fill(copy.override.by, { email: evaluation.overridden_by, when: formatDateTime(evaluation.overridden_at) })}
+            {fill(copy.override.by, { email: setBy ?? mentorCopy.roles.mentor, when: formatDateTime(evaluation.overridden_at) })}
           </p>
         )}
-        {canEdit ? (
-          <>
-            <OverrideForm
-              key={evaluation?.overridden_at ?? 'none'}
-              submissionId={submission.id}
-              initial={{ score: evaluation?.override_score?.toString() ?? '', note: evaluation?.override_note ?? '' }}
-            />
-            {overridden && (
-              <div className="admin-actions">
-                <PostButton
-                  action={clearOverride}
-                  fields={{ submission_id: submission.id }}
-                  label={copy.override.clear}
-                  className="admin-button admin-button--danger"
-                  confirm={copy.override.clearConfirm}
-                />
-              </div>
-            )}
-          </>
+        {spokenEarlier && !overridden && (
+          <p className="task-window" role="note">
+            {spokenEarlier.evaluation?.override_score !== null && spokenEarlier.evaluation?.override_score !== undefined
+              ? fill(copy.override.earlierScored, {
+                  n: String(attempts.indexOf(spokenEarlier) + 1),
+                  score: String(spokenEarlier.evaluation.override_score),
+                })
+              : fill(copy.override.earlierNoted, { n: String(attempts.indexOf(spokenEarlier) + 1) })}
+          </p>
+        )}
+        {canEdit && isLatest ? (
+          <OverrideForm
+            key={evaluation?.overridden_at ?? 'none'}
+            submissionId={submission.id}
+            initial={{ score: evaluation?.override_score?.toString() ?? '', note: evaluation?.override_note ?? '' }}
+          />
         ) : (
           <>
             {overridden && (
@@ -203,8 +223,27 @@ export default async function MentorSubmissionPage({ params }: { params: Promise
                 )}
               </dl>
             )}
-            <p className="admin-now__line">{copy.override.closed}</p>
+            {/* Why the form is not here: a newer attempt. A closed window is said once, at the top. */}
+            {canEdit && (
+              <p className="task-window" role="note">
+                {fill(copy.override.notLatest, { n: String(number), total: String(attempts.length) })}{' '}
+                <Link className="admin-link" href={taskPaths.submission(latest.id)}>
+                  {fill(copy.override.latestLink, { total: String(attempts.length) })}
+                </Link>
+              </p>
+            )}
           </>
+        )}
+        {canEdit && overridden && (
+          <div className="admin-actions">
+            <PostButton
+              action={clearOverride}
+              fields={{ submission_id: submission.id }}
+              label={copy.override.clear}
+              className="admin-button admin-button--danger"
+              confirm={copy.override.clearConfirm}
+            />
+          </div>
         )}
       </FormSection>
 

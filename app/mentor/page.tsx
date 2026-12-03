@@ -6,12 +6,13 @@ import PageHeader from '@/components/admin/PageHeader';
 import { ListGroup } from '@/components/admin/RowList';
 import StatGrid, { StatTile } from '@/components/admin/StatGrid';
 import { mentorCopy, taskPaths } from '@/content/tasks';
-import { fill } from '@/lib/admin-payments';
+import { fill } from '@/lib/tasks/fill';
 import { mentorSessions } from '@/lib/tasks/data';
 import { formatDateTime, formatRelative } from '@/lib/tasks/deadlines';
 import { overview } from '@/lib/tasks/mentor';
 import { mentorAccess } from '@/lib/tasks/mentor-page';
 import { requestNow } from '@/lib/tasks/now';
+import { evaluatorReady } from '@/lib/tasks/service';
 
 const copy = mentorCopy.overview;
 
@@ -24,7 +25,13 @@ export default async function MentorOverviewPage() {
 
   return (
     <>
-      <PageHeader title={copy.title} lede={scope.isOfficer ? copy.ledeOfficer : copy.ledeMentor} />
+      <PageHeader title={copy.title} lede={scope.isOfficer ? copy.ledeOfficer : copy.ledeMentor}>
+        {!evaluatorReady() && (
+          <p className="task-window" data-tone="error" role="alert">
+            {copy.noKey}
+          </p>
+        )}
+      </PageHeader>
       <StatGrid fill>
         <StatTile value={summary.editable} label={copy.stats.sessions} href={taskPaths.sessions} />
         <StatTile value={summary.takingWork} label={copy.stats.tasks} />

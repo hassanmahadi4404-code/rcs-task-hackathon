@@ -94,13 +94,18 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
 
-/** `in 3 days`, `2 hours ago`; the largest unit that fits, rounded down. */
+/**
+ * `in 3 days`, `2 hours ago`; the largest unit that fits, rounded down. Inside
+ * a minute it counts seconds, to the next five: a retry ten seconds away is
+ * `in 10 seconds`, not `in 1 minute`.
+ */
 export function formatRelative(instant: string | number, now: number): string {
   const diff = new Date(instant).getTime() - now;
   for (const [unit, size] of UNITS) {
     if (Math.abs(diff) >= size) return relative.format(Math.trunc(diff / size), unit);
   }
-  return relative.format(diff < 0 ? -1 : 1, 'minute');
+  const seconds = Math.min(55, Math.max(5, Math.ceil(Math.abs(diff) / 5000) * 5));
+  return relative.format(diff < 0 ? -seconds : seconds, 'second');
 }
 
 /** A span such as a lateness: `2 days`, `5 hours`, `12 minutes`. */

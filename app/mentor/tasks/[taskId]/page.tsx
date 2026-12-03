@@ -11,8 +11,9 @@ import PostButton from '@/components/admin/PostButton';
 import RowList, { ListGroup, Row } from '@/components/admin/RowList';
 import StatGrid, { StatTile } from '@/components/admin/StatGrid';
 import StatusPill from '@/components/admin/StatusPill';
+import WindowNotice, { readRefusal, RefusedNotice } from '@/components/tasks/WindowNotice';
 import { formatCopy, mentorCopy, taskPaths } from '@/content/tasks';
-import { fill } from '@/lib/admin-payments';
+import { fill } from '@/lib/tasks/fill';
 import { pageNumber, paginate, pick } from '@/lib/admin-lists';
 import { getViewer } from '@/lib/auth';
 import { mentorScope, mentorTask, taskContext } from '@/lib/tasks/data';
@@ -26,7 +27,7 @@ const copy = mentorCopy.task;
 
 interface Props {
   params: Promise<{ taskId: string }>;
-  searchParams: Promise<{ group?: string; q?: string; sort?: string; page?: string }>;
+  searchParams: Promise<{ group?: string; q?: string; sort?: string; page?: string; refused?: string }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -45,7 +46,8 @@ export default async function MentorTaskPage({ params, searchParams }: Props) {
 
   const { task, session, deadlines, submissions, submitters } = work;
   const now = requestNow();
-  const canEdit = scope.isOfficer || now <= sessionEditUntil(session.held_on, deadlines, session.date_tbc);
+  const until = sessionEditUntil(session.held_on, deadlines, session.date_tbc);
+  const canEdit = scope.isOfficer || now <= until;
   const phase = mentorCopy.session.tasks.phase[mentorTaskPhase(task, now)];
   const stats = taskStats(latestPerLearner(submissions), task.deadline);
 
@@ -74,11 +76,18 @@ export default async function MentorTaskPage({ params, searchParams }: Props) {
       >
         <div className="admin-now">
           <StatusPill tone={phase.tone}>{phase.label}</StatusPill>
-          <span className="admin-now__label">{copy.deadline}</span>
-          <span className="admin-mono">{formatDateTime(task.deadline)}</span>
-          <span className="admin-now__label">{copy.accepts}</span>
-          <span className="admin-now__line">{task.formats.map((format) => formatCopy.short[format]).join(', ')}</span>
+          {/* A label never parts from its value: each pair wraps as one piece. */}
+          <span className="task-pair">
+            <span className="admin-now__label">{copy.deadline}</span>
+            <span className="admin-mono">{formatDateTime(task.deadline)}</span>
+          </span>
+          <span className="task-pair">
+            <span className="admin-now__label">{copy.accepts}</span>
+            <span className="admin-now__line">{task.formats.map((format) => formatCopy.short[format]).join(', ')}</span>
+          </span>
         </div>
+        <RefusedNotice why={readRefusal(query.refused)} />
+        {!canEdit && <WindowNotice until={until} />}
       </PageHeader>
 
       <StatGrid fill>

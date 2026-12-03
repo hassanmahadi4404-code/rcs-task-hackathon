@@ -4,7 +4,7 @@
  *
  * The words are CONTEXT.md's: Learner, Mentor, Officer, Track, Session, Task,
  * Submission, Evaluation. `{name}` placeholders are filled by `fill()` from
- * `lib/admin-payments.ts`.
+ * `lib/tasks/fill.ts`.
  *
  * Relative imports only: Node's test runner executes this file directly,
  * through `lib/tasks/evaluator-mock.ts`.
@@ -20,6 +20,8 @@ import { brand } from './site.ts';
 export const taskPaths = {
   learn: '/learn/',
   learnTask: (taskId: string) => `/learn/tasks/${taskId}/`,
+  /** Where a browser without JavaScript posts a Submission. Under `/api`, so no middleware trims the body (see the route). */
+  learnSubmit: (taskId: string) => `/api/learn/tasks/${taskId}/submit/`,
   learnFile: (submissionId: string) => `/learn/files/${submissionId}/`,
   leaderboard: '/learn/leaderboard/',
   mentor: '/mentor/',
@@ -70,7 +72,7 @@ export const leaderboardPage: PageMeta = {
   eyebrow: 'LEARN / LEADERBOARD',
   title: 'Leaderboard',
   lede: 'Every score a Learner earns on a Task adds to their points. Do more Tasks, and do them well, to climb.',
-  caption: 'POINTS · TASKS · AVERAGE',
+  caption: 'PLACES · POINTS',
   metaTitle: `Leaderboard — ${brand.name}`,
   metaDescription: 'How RUET Computing Society Learners are doing on their Session Tasks.',
 };
@@ -79,6 +81,8 @@ export const learnCopy = {
   /** Signed in, but not a Member. */
   outsider: {
     eyebrow: 'NOT A MEMBER',
+    /** Under the rule, where a page says what it holds; not the eyebrow again. */
+    caption: 'SIGNED IN · NOTHING TO SHOW',
     title: 'Nothing here for this account',
     body: 'This area is for society Members. You are signed in as {email}, which is not on the Member list. If you are a Member, sign in with the address you joined with.',
     mentorLink: 'Open the Mentor area',
@@ -147,8 +151,10 @@ export const learnCopy = {
     steps: { label: 'How it works', read: 'Read the Task', submit: 'Submit your work', feedback: 'Get feedback' },
     deadline: { open: 'Time left', late: 'Late · closes in', closed: 'Finished', due: 'Due {when}', closedOn: 'Closed {when}' },
     eyebrow: '{track} / {session}',
-    ledeOpen: 'Due {when} ({relative}). Submit {formats}.',
-    ledeLate: 'Was due {when}. Late work is taken until {closes} and marked late. Submit {formats}.',
+    ledeOpen: 'Due {when} ({relative}).',
+    ledeLate: 'Was due {when}. Late work is taken until {closes} and marked late.',
+    /** The rest of the lede, on screens with room for it. */
+    ledeFormats: 'Submit {formats}.',
     ledeClosed: 'Was due {when}. This Task closed on {closes} and takes no more work.',
     captionOpen: 'RUNNING',
     captionLate: 'RUNNING · LATE',
@@ -164,7 +170,17 @@ export const learnCopy = {
     ownSessionLink: 'Open this Task in the Mentor area',
     closedNoWork: 'This Task has finished and you did not submit anything.',
     closedNote: 'This Task has finished. What you submitted stays here.',
+    /** Its Mentor unpublished it after this Learner had submitted. */
+    takenDown: 'Your Mentor has closed this Task, so it takes no more work. What you submitted stays here, with its feedback.',
+    /** On a finished Task, once the Session's Mentors can no longer change anything. */
+    mentorWindowClosed: 'The window for this Session’s Mentors to change marks closed on {until}. What you see here stands unless an Officer of the society changes it.',
     earlier: 'Earlier attempts ({n})',
+    /** On the latest attempt, when a Mentor had their say on an older one. */
+    earlierWord: {
+      scored: 'Your Mentor scored attempt {n} at {score}/100. You have submitted again since, and the latest attempt is the one that counts, so that score no longer does. Your Mentor has been asked to look at this one.',
+      noted: 'Your Mentor wrote a note on attempt {n}. You have submitted again since, and the latest attempt is the one that counts. Your Mentor has been asked to look at this one.',
+      link: 'It is under "Earlier attempts" below.',
+    },
   },
   receipt: {
     title: 'Received',
@@ -220,7 +236,8 @@ export const learnCopy = {
         unknown: 'Your challenge could not be sent. Try again.',
       },
     },
-    model: 'Read by {model}',
+    /** The AI doubted the work, so its score waits for a person before it counts. */
+    awaitsMentor: 'The AI was not sure about this one, so your Mentor has been asked to check it. This score does not count towards your points until they have.',
     mentorTitle: "Your Mentor's word",
     mentorScore: 'Your Mentor set the score to {score}/100. The AI had given {ai}/100.',
     mentorScoreNoAi: 'Your Mentor set the score to {score}/100.',
@@ -249,6 +266,9 @@ export const learnCopy = {
     pendingStalled: 'Feedback is delayed. Your work is saved; you do not need to submit it again.',
     check: 'Check again',
     checking: 'Checking',
+    /** Under the button: whether the page is looking by itself. */
+    watching: 'This page checks again by itself, so you can wait here or leave it: your work is saved.',
+    watchStopped: 'This page has stopped checking by itself. Press "Check again" in a minute, or come back later: your work is saved.',
     failedTitle: 'Waiting for your Mentor',
     supersededTitle: 'Not read',
     failed: {
@@ -277,7 +297,11 @@ export const learnCopy = {
     chosen: '{name} ({size})',
   },
   leaderboard: {
-    how: 'Points are the scores on each Learner\u2019s latest attempt at every Task, added up. A Mentor\u2019s score counts in place of the AI\u2019s. Only names and totals are shown: nobody\u2019s work or single scores.',
+    how: 'Points are the scores on each Learner\u2019s latest attempt at every Task, added up. A Mentor\u2019s score counts in place of the AI\u2019s, and a score the AI was unsure of counts once a Mentor has checked it. Only places, names and totals are shown: never anyone\u2019s work, and never how many Tasks a total is made of, except your own.',
+    /** While every score in view is from one Task, a total would be that Task's score. */
+    held: 'Every score here comes from one Task so far, so a total would be that Task\u2019s score. Until a second Task is scored, the board shows the order and your own points only.',
+    noPoints: '\u2013',
+    noPointsLabel: 'Not shown yet',
     tracksLabel: 'Leaderboard by Track',
     allTracks: 'All Tracks',
     podium: { index: '01', title: 'Top three', caption: 'MOST POINTS' },
@@ -289,7 +313,7 @@ export const learnCopy = {
     tasks: '{n} Tasks',
     pointsUnit: 'points',
     you: 'You',
-    yourPlace: 'You are in place {rank} of {total}, with {points} points.',
+    yourPlace: 'You are in place {rank} of {total}, with {points} points from {tasks}.',
     notYet: 'You are not on the board yet. Submit a Task and you will be.',
     empty: 'Nobody has points yet. The first scored Task starts the board.',
     emptyTrack: 'Nobody has points in this Track yet.',
@@ -306,7 +330,8 @@ export const learnCopy = {
     too_many_attempts: 'You have used all your attempts at this Task.',
     file_missing: 'Your file did not finish uploading. Choose it again and submit once more; your text is still here.',
     file_too_large: 'That file is larger than 10 MB. Choose a smaller one; your text is still here.',
-    file_too_large_posted: 'That file is too large to send without JavaScript (3.5 MB at most). Turn JavaScript on, or choose a smaller file.',
+    file_too_large_posted: 'That file is too large to send without JavaScript (3.5 MB at most). Turn JavaScript on, or choose a smaller file; your text is still here.',
+    file_too_large_unread: 'That file is far larger than 10 MB, so none of what you sent was taken in: nothing was submitted, and what you typed could not be kept. Attach a file of 10 MB or less.',
     body_too_long: 'Your answer is longer than 50,000 characters. Shorten it, or attach it as a file.',
     upload_failed: 'The upload did not finish, so nothing was submitted. Check your connection and try again; your text is still here.',
     unknown: 'Your work could not be saved just now, so nothing was submitted. Try again; your text is still here.',
@@ -345,11 +370,20 @@ export const mentorCopy = {
     /** `{when}` is an absolute time, `{relative}` its distance from now. */
     both: '{when} ({relative})',
   },
+  /** A Mentor's say over a Session ends a week after its last deadline. Said wherever a control is missing because of it. */
+  window: {
+    closed: 'Your window to change this Session closed on {until}, a week after its last deadline. You can still read everything here; an Officer can change it.',
+    /** After a change was tried and the database said no: a stale page, or a form posted late. */
+    refused: 'That change was not made. Your window to change this Session has closed, or it was never yours to change. An Officer still can.',
+    refusedLatest: 'That was not saved: the Learner has submitted a newer attempt, and the latest attempt is the one that counts. Have your say on that one.',
+  },
 
   overview: {
     title: 'Overview',
-    ledeMentor: 'The Sessions you mentor, and the work in them that needs a person rather than the AI.',
-    ledeOfficer: 'Every Session, and the work that needs a person rather than the AI. As an Officer you can step in on any of it.',
+    ledeMentor: 'Your Sessions, and the work in them that needs a person.',
+    ledeOfficer: 'Every Session, and the work in them that needs a person.',
+    /** The server has no key to write a score with (README, "Run it"). Nothing is lost; nothing is scored. */
+    noKey: 'The AI is not scoring anything: this server has no SUPABASE_SERVICE_ROLE_KEY. Submissions are saved and will be read once the key is set. README.md, “Run it”, says how.',
     stats: {
       sessions: 'Sessions you can change',
       tasks: 'Tasks taking work',
@@ -359,7 +393,7 @@ export const mentorCopy = {
     },
     attention: {
       title: 'Needs a person',
-      note: 'Work the AI could not read, that reads like an attempt to steer it, or whose score the Learner has challenged.',
+      note: 'Work the AI could not read or was unsure of, a score the Learner has challenged, or a new attempt sent after your word.',
       item: '{n} in "{task}"',
       empty: 'Nothing needs you right now. The AI has read everything that was submitted.',
     },
@@ -373,8 +407,8 @@ export const mentorCopy = {
 
   sessions: {
     title: 'Sessions',
-    ledeMentor: 'The Sessions an Officer named you a Mentor of, in the order they are taught. Open one to set its Tasks and read what came in.',
-    ledeOfficer: 'The whole plan: every Track in the order it is taught, and every Session in it with its syllabus, Mentors and date. Open a Session to name its Mentors or step in.',
+    ledeMentor: 'The Sessions you were named a Mentor of, in the order they are taught.',
+    ledeOfficer: 'Every Track in the order it is taught, and every Session in it.',
     new: 'New Session',
     label: 'Sessions',
     tracksLabel: 'Sessions by Track',
@@ -403,7 +437,6 @@ export const mentorCopy = {
   session: {
     window: {
       mentorOpen: 'You can change this Session’s Tasks and marks until {until}.',
-      mentorClosed: 'Your say over this Session ended on {until}, a week after its last deadline. You can still read everything; an Officer can change it.',
       officer: 'Its Mentors can change it until {until}. As an Officer you always can.',
       mentorUnscheduled: 'This Session has no date yet. You can set its Tasks now; your say over it ends a week after its last deadline.',
       officerUnscheduled: 'This Session has no date yet. Its Mentors can set Tasks now, and their say ends a week after its last deadline.',
@@ -528,7 +561,7 @@ export const mentorCopy = {
       criteria: 'Write the grading criteria (up to 4,000 characters).',
       deadline: 'Choose a date and time for the deadline.',
       formats: 'Choose at least one thing Learners can submit.',
-      not_allowed: 'You can no longer change this Session. Its window closed a week after its last deadline; ask an Officer.',
+      not_allowed: 'That was not saved: your window to change this Session closed a week after its last deadline. An Officer still can.',
       unknown: 'The Task could not be saved. Try again.',
     },
   },
@@ -553,8 +586,9 @@ export const mentorCopy = {
       note: 'Each Learner’s latest attempt. Open one to read the work and have your say.',
       label: 'Submissions to this Task',
       groupsLabel: 'Submissions by state',
-      groups: { all: 'All', attention: 'Need a person', challenged: 'Challenged', reading: 'Waiting on the AI', changed: 'Mentor marked', late: 'Late' },
-      search: 'Search by name or roll',
+      /** Six tabs share one row, so each is one or two short words. */
+      groups: { all: 'All', attention: 'Need you', challenged: 'Challenged', reading: 'Waiting', changed: 'Marked', late: 'Late' },
+      search: 'Name or roll',
       sorts: { recent: 'Newest first', name: 'Name', score: 'Lowest score first' },
       columns: ['Learner', 'Roll', 'Submitted', 'Attempts', 'Score'],
       status: 'State',
@@ -572,6 +606,7 @@ export const mentorCopy = {
       challenged: { label: 'Challenged', tone: 'error' },
       skipped: { label: 'Not read', tone: 'off' },
       flagged: { label: 'Check this one', tone: 'error' },
+      resubmitted: { label: 'New attempt', tone: 'error' },
     } satisfies Record<string, Status>,
     run: 'Run waiting evaluations',
     runNote: '{n} waiting. They also run on their own when a Learner looks.',
@@ -611,6 +646,8 @@ export const mentorCopy = {
       score: 'AI score',
       model: 'Read by {model}, {when}',
       flagged: 'This work reads like an attempt to steer the AI (it addresses the reader, or asks for marks). Read it yourself before you trust the score.',
+      /** Under it, until a Mentor has had their say. */
+      flaggedHeld: 'Until you have your say below (a score, or a note that the AI\u2019s score is fair), this score is left out of the Learner\u2019s points and off the leaderboard.',
       pending: 'The AI has not finished reading this. Tries so far: {n}. Next try {when}.',
       failed: {
         unreadable: 'The AI could not read this: there is no text, and the file is a kind it cannot open.',
@@ -634,12 +671,18 @@ export const mentorCopy = {
       clear: 'Remove your word',
       clearConfirm: 'Remove the Mentor’s score and note? The Learner goes back to seeing only the AI’s.',
       by: 'Set by {email}, {when}. The Learner sees it now.',
-      closed: 'Your say over this Session has ended, so you can read this but not change it. An Officer still can.',
+      /** This is not the Learner's latest attempt, so there is nothing to mark here. */
+      notLatest: 'This is attempt {n} of {total}. The latest attempt is the one that counts, so your word goes on that one.',
+      latestLink: 'Open attempt {total}',
+      /** On the latest attempt, when a Mentor had their say on an older one. */
+      earlierScored: 'Attempt {n} was scored {score}/100 by a Mentor. The Learner has submitted again since, so that score no longer counts: this attempt does, with the AI\u2019s score, until you have your say here.',
+      earlierNoted: 'A Mentor wrote a note on attempt {n}. The Learner has submitted again since, so this attempt is the one that counts. Have your say here if it needs one.',
       errors: {
         override_empty: 'Give a score, a note, or both.',
         score_out_of_range: 'The score must be a whole number from 0 to 100.',
         note_too_long: 'The note is longer than 2,000 characters.',
-        not_allowed: 'You can no longer change this Session. Ask an Officer.',
+        not_allowed: 'That was not saved: your window to change this Session has closed. An Officer still can.',
+        not_latest: 'That was not saved: the Learner has submitted a newer attempt, and the latest attempt is the one that counts. Have your say on that one.',
         unknown: 'Your word could not be saved. Try again.',
       },
     },
@@ -656,7 +699,7 @@ export const mentorCopy = {
 
   tracks: {
     title: 'Tracks',
-    lede: 'The standing streams Sessions belong to, such as Web or CP. Mark a Track finished when it has stopped running; its work stays.',
+    lede: 'The streams Sessions belong to, such as Web or CP.',
     new: 'New Track',
     label: 'Tracks',
     columns: ['Track', 'About', 'Sessions'],
@@ -713,4 +756,6 @@ export const mockFeedback = {
   thin: 'There is too little here to mark.',
   next: 'Work on "{label}" first: that is where most of your points are still open.',
   nextWhenThin: 'Submit a fuller answer: say what you built and how it meets each criterion.',
+  /** Text and a file it cannot open were submitted together: the marks are for the text. */
+  fileNotRead: 'Your file was not opened, so these marks are for your text only; your Mentor can open the file.',
 } as const;

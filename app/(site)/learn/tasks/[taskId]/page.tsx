@@ -4,35 +4,35 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import PageShell from '@/components/chrome/PageShell';
 import Frame from '@/components/hud/Frame';
 import Attempt from '@/components/tasks/Attempt';
 import Countdown from '@/components/tasks/Countdown';
 import LearnNav from '@/components/tasks/LearnNav';
+import LearnShell from '@/components/tasks/LearnShell';
 import LearnOutsider from '@/components/tasks/LearnOutsider';
 import SectionHeading from '@/components/tasks/SectionHeading';
 import Steps from '@/components/tasks/Steps';
 import SubmissionForm from '@/components/tasks/SubmissionForm';
-import type { PageMeta } from '@/content/pages';
 import { formatCopy, learnCopy, taskPaths } from '@/content/tasks';
-import { fill } from '@/lib/admin-payments';
+import { fill } from '@/lib/tasks/fill';
 import { getViewer } from '@/lib/auth';
 import { parseCriteria } from '@/lib/tasks/criteria';
-import { learnerTaskById, mentoredSessionIds, queueFor, taskHasActingMentor } from '@/lib/tasks/data';
+import { draftFor, learnerTaskById, mentoredSessionIds, queueFor, taskHasActingMentor, taskMentorWindow } from '@/lib/tasks/data';
 import { closesAt, formatDateTime, formatRelative, formatSpan, lateBy, taskPhase } from '@/lib/tasks/deadlines';
 import { isUuid } from '@/lib/tasks/files';
-import { currentStep, summarise } from '@/lib/tasks/learner';
+import { currentStep, earlierMentorWord, handIn, summarise, takesWork } from '@/lib/tasks/learner';
 import { MAX_ATTEMPTS } from '@/lib/tasks/rules';
 import { requestNow } from '@/lib/tasks/now';
 import { evaluatorPaceMs } from '@/lib/tasks/pace';
 import { queueEstimate } from '@/lib/tasks/queue';
+import { isSubmitError } from '@/lib/tasks/submit';
 import { viewerAt } from '@/lib/tasks/viewer';
 
 const copy = learnCopy.task;
 
 interface Props {
   params: Promise<{ taskId: string }>;
-  searchParams: Promise<{ received?: string; again?: string }>;
+  searchParams: Promise<{ received?: string; again?: string; refused?: string }>;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -48,7 +48,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /** One Task: what was asked, the Learner's attempts with their Evaluations, and the form to hand in. */
 export default async function LearnTaskPage({ params, searchParams }: Props) {
-  const [{ taskId }, { received, again }] = await Promise.all([params, searchParams]);
+  const [{ taskId }, { received, again, refused }] = await Promise.all([params, searchParams]);
   const viewer = await viewerAt(taskPaths.learnTask(taskId));
   const { memberId } = viewer;
   const hasMentorArea = viewer.isOfficer || (await mentoredSessionIds(viewer.email)).length > 0;
@@ -65,28 +65,16 @@ export default async function LearnTaskPage({ params, searchParams }: Props) {
   const acceptsFile = task.formats.includes('file');
   const formats = acceptsText && acceptsFile ? formatCopy.both : acceptsText ? formatCopy.text : formatCopy.file;
 
-  const page: PageMeta = {
-    path: '/learn',
-    eyebrow: fill(copy.eyebrow, { track: track.name, session: session.title }),
-    title: task.title,
-    lede:
-      phase === 'open'
-        ? fill(copy.ledeOpen, { when, relative: formatRelative(task.deadline, now), formats })
-        : phase === 'late'
-          ? fill(copy.ledeLate, { when, closes, formats })
-          : fill(copy.ledeClosed, { when, closes }),
-    caption: phase === 'open' ? copy.captionOpen : phase === 'late' ? copy.captionLate : copy.captionClosed,
-    metaTitle: task.title,
-    metaDescription: copy.metaDescription,
-  };
-
   const criteria = parseCriteria(task.grading_criteria);
   const [latest, ...earlier] = submissions;
   const numberOf = (index: number) => submissions.length - index;
   const attemptsLeft = MAX_ATTEMPTS - submissions.length;
-  const canHandIn = phase !== 'closed' && !mentored && attemptsLeft > 0;
+  // Whether the form is shown at all is decided once, in `lib/`: a form that can only be refused is never offered.
+  const state = handIn({ deadline: task.deadline, publishedAt: task.published_at, mentored, attempts: submissions.length, now });
+  const canHandIn = takesWork(state);
   const justReceived = received && latest?.id === received ? latest : null;
-  const step = currentStep(submissions.map((submission) => summarise(submission.created_at, submission.evaluation)));
+  const summaries = submissions.map((submission) => summarise(submission.created_at, submission.evaluation));
+  const step = currentStep(summaries);
   const counted = phase === 'open' ? task.deadline : closesAt(task.deadline);
   // A challenge is answered by the Session's Mentor while one can act, otherwise by an Officer.
   const answeredBy = latest && (await taskHasActingMentor(task.id)) ? 'mentor' : 'officer';
@@ -94,15 +82,29 @@ export default async function LearnTaskPage({ params, searchParams }: Props) {
   const waiting = latest?.evaluation?.status === 'pending' ? latest.evaluation : null;
   const line = waiting && latest ? await queueFor(latest.id) : null;
   const queue = waiting && line ? queueEstimate(line, waiting.next_attempt_at, evaluatorPaceMs(), now) : undefined;
+  // What they typed before a refusal without JavaScript, and why it was refused.
+  const draft = canHandIn ? await draftFor(memberId, task.id) : null;
+  const refusedWhy = canHandIn && isSubmitError(refused) ? refused : null;
+  // Once the Task has finished: whether its Mentors can still change anything.
+  const windowEnd = phase === 'closed' ? await taskMentorWindow(task.id) : null;
+
+  const page = {
+    eyebrow: fill(copy.eyebrow, { track: track.name, session: session.title }),
+    title: task.title,
+    lede:
+      phase === 'open'
+        ? fill(copy.ledeOpen, { when, relative: formatRelative(task.deadline, now) })
+        : phase === 'late'
+          ? fill(copy.ledeLate, { when, closes })
+          : fill(copy.ledeClosed, { when, closes }),
+    caption: phase === 'open' ? copy.captionOpen : phase === 'late' ? copy.captionLate : copy.captionClosed,
+  };
 
   return (
-    <PageShell page={page}>
+    <LearnShell page={page} back={{ href: taskPaths.learn, label: copy.back }} more={canHandIn ? fill(copy.ledeFormats, { formats }) : undefined}>
       <section className="section" aria-labelledby="brief">
-        <div className="section__inner">
+        <div className="section__inner learn-task">
           <LearnNav current="tasks" hasMentorArea={hasMentorArea} />
-          <Link className="learn-back" href={taskPaths.learn}>
-            <span aria-hidden="true">←</span> {copy.back}
-          </Link>
 
           <div className="learn-glance">
             <Steps current={mentored ? 1 : step} />
@@ -167,7 +169,7 @@ export default async function LearnTaskPage({ params, searchParams }: Props) {
               </div>
             )}
 
-            {mentored && (
+            {state === 'mentor' && (
               <div className="learn-notice" data-tone="quiet">
                 <p>{copy.ownSession}</p>
                 <p>
@@ -180,12 +182,28 @@ export default async function LearnTaskPage({ params, searchParams }: Props) {
 
             {latest && (
               <Frame size="lg" accent label={learnCopy.attempt.latest}>
-                <Attempt submission={latest} number={numberOf(0)} deadline={task.deadline} now={now} heading="h3" queue={queue} latest answeredBy={answeredBy} />
+                <Attempt
+                  submission={latest}
+                  number={numberOf(0)}
+                  deadline={task.deadline}
+                  now={now}
+                  heading="h3"
+                  queue={queue}
+                  latest
+                  answeredBy={answeredBy}
+                  earlierWord={earlierMentorWord(summaries)}
+                />
               </Frame>
             )}
 
-            {!mentored && phase === 'closed' && (
-              <p className="learn-empty">{latest ? copy.closedNote : copy.closedNoWork}</p>
+            {/* One line for every reason the form is not here, so its absence is never a puzzle. */}
+            {state === 'closed' && <p className="learn-empty">{latest ? copy.closedNote : copy.closedNoWork}</p>}
+            {state === 'closed' && windowEnd !== null && windowEnd < now && (
+              <p className="learn-empty">{fill(copy.mentorWindowClosed, { until: formatDateTime(windowEnd) })}</p>
+            )}
+            {state === 'unpublished' && <p className="learn-empty">{copy.takenDown}</p>}
+            {state === 'no_attempts' && (
+              <p className="learn-empty">{fill(learnCopy.form.noAttemptsLeft, { max: String(MAX_ATTEMPTS) })}</p>
             )}
 
             {canHandIn && (
@@ -197,17 +215,17 @@ export default async function LearnTaskPage({ params, searchParams }: Props) {
                   </p>
                 )}
                 <SubmissionForm
-                  key={latest?.id ?? 'first'}
+                  key={`${latest?.id ?? 'first'}:${refusedWhy ?? ''}`}
                   taskId={task.id}
+                  postPath={taskPaths.learnSubmit(task.id)}
                   clientKey={randomUUID()}
                   acceptsText={acceptsText}
                   acceptsFile={acceptsFile}
-                  late={phase === 'late'}
+                  late={state === 'late'}
+                  initialBody={draft ?? ''}
+                  initialError={refusedWhy}
                 />
               </div>
-            )}
-            {!mentored && phase !== 'closed' && attemptsLeft <= 0 && (
-              <p className="learn-empty">{fill(learnCopy.form.noAttemptsLeft, { max: String(MAX_ATTEMPTS) })}</p>
             )}
 
             {earlier.length > 0 && (
@@ -225,6 +243,6 @@ export default async function LearnTaskPage({ params, searchParams }: Props) {
           </div>
         </div>
       </section>
-    </PageShell>
+    </LearnShell>
   );
 }
