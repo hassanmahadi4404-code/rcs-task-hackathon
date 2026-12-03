@@ -1308,3 +1308,314 @@ body.has-reticle .learn input::file-selector-button {
 .task-flag[data-tone="answered"] {
   border-color: var(--rcs-hairline-strong);
 }
+
+/* ==========================================================================
+   Issue #1 — what the first review asked for. Each block names its item.
+   ========================================================================== */
+
+/* ---- F2: the Learner pages start their content sooner ------------------------- */
+
+/* The site's sub-page header leaves a tall band under its rule, and a section
+   opens with a tall one of its own; together they pushed the way around a
+   whole screen down. A Learner page is a tool, so both are closed up. */
+.learn-shell .page-shell__header {
+  padding-bottom: var(--sp-6);
+}
+
+.learn-shell .page-shell__header::after {
+  height: var(--sp-6);
+}
+
+.learn-shell .page-shell__header + .section {
+  padding-top: var(--sp-7);
+}
+
+.learn-shell .page-shell__rule {
+  margin-top: var(--sp-7);
+}
+
+@media (max-width: 767.98px) {
+  .learn-shell .page-shell__header {
+    padding-top: calc(var(--header-band-h) + var(--sp-6));
+    padding-bottom: var(--sp-5);
+  }
+
+  .learn-shell .page-shell__back {
+    margin-bottom: var(--sp-5);
+  }
+
+  .learn-shell .page-shell__eyebrow {
+    margin-bottom: var(--sp-3);
+  }
+
+  .learn-shell .page-shell__lede {
+    margin-top: var(--sp-3);
+  }
+
+  .learn-shell .page-shell__rule {
+    margin-top: var(--sp-5);
+  }
+
+  .learn-shell .page-shell__header + .section {
+    padding-top: var(--sp-5);
+  }
+
+  .learn-shell .learn-nav {
+    margin-bottom: var(--sp-6);
+  }
+
+  .learn-shell .hud-section-header {
+    margin-bottom: var(--sp-6);
+  }
+
+  /* The second half of a lede is for screens with room for it. */
+  .learn-shell__more {
+    display: none;
+  }
+
+  /* A Task on a phone: what was asked comes before the steps and the clock.
+     The due date is already in the page's lede, one line above. */
+  .learn-task {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .learn-task > .learn-brief {
+    display: contents;
+  }
+
+  .learn-task > .learn-brief > .learn-prose {
+    order: 1;
+    margin-bottom: var(--sp-7);
+  }
+
+  .learn-task > .learn-glance {
+    order: 2;
+    margin-bottom: var(--sp-7);
+  }
+
+  .learn-task > .learn-brief > :not(.learn-prose) {
+    order: 3;
+  }
+}
+
+/* ---- P3: someone who is not a Member ---------------------------------------- */
+
+/* The page is its header and one row of buttons; the buttons sit under the
+   words they belong to. */
+.learn-shell .learn-outsider {
+  padding-top: var(--sp-5);
+}
+
+/* ---- F7: the leaderboard's points sit under their heading ----------------------- */
+
+.learn-board th.learn-board__points,
+.learn-board td.learn-board__points {
+  width: var(--sp-14);
+  padding-right: var(--sp-4);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ---- E7, E8: a file's problem is said beside the file ----------------------------- */
+
+.learn-field__error {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  color: var(--rcs-error);
+}
+
+.learn-field__file[aria-invalid="true"]::file-selector-button {
+  border-color: var(--rcs-error);
+}
+
+/* ---- E6, E10, P7: why a control is not there --------------------------------------- */
+
+.task-window {
+  max-width: var(--content-max-w);
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--hairline) solid var(--rcs-hairline);
+  border-left: var(--hairline-thick) solid var(--rcs-hairline-strong);
+  border-radius: var(--radius-sm);
+  background: var(--rcs-surface);
+  color: var(--rcs-muted);
+  font-size: var(--fs-admin-small, var(--fs-sm));
+  line-height: var(--lh-snug);
+}
+
+.task-window[data-tone="error"] {
+  border-left-color: var(--rcs-error);
+  color: var(--rcs-text);
+}
+
+.admin-page-header > .task-window {
+  margin-top: var(--sp-3);
+}
+
+/* ---- P6: a label never parts from its value ---------------------------------------- */
+
+.task-pair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  white-space: nowrap;
+}
+
+/* ---- P4: a score is three digits, not a line ---------------------------------------- */
+
+.admin-field[data-short] .admin-field__input {
+  width: var(--sp-14);
+  max-width: 100%;
+}
+
+/* ---- F4: an intro is read whole ------------------------------------------------------ */
+
+/* The dashboard folds an intro to one line and opens it on a click. Ours are
+   one or two short sentences, written to be read, so they are never cut. */
+.task-admin .admin-lede summary {
+  display: block;
+  min-height: 0;
+  cursor: default;
+  pointer-events: none;
+}
+
+.task-admin .admin-lede:not([open]) summary span {
+  display: inline;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+
+/* ---- F6: the sidebar's ground runs the whole page ------------------------------------ */
+
+@media (min-width: 1024px) {
+  .task-admin .admin-shell {
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: linear-gradient(
+      to right,
+      var(--rcs-surface) calc(var(--admin-sidebar-w) - var(--hairline)),
+      var(--rcs-hairline) calc(var(--admin-sidebar-w) - var(--hairline)),
+      var(--rcs-hairline) var(--admin-sidebar-w),
+      transparent var(--admin-sidebar-w)
+    );
+  }
+}
+
+/* ---- F5: the list's tabs and search are never cut ------------------------------------- */
+
+/* Six tabs and a search do not fit one line beside each other at every
+   width, and the dashboard hides what does not fit. Here the tabs always have
+   a line to themselves and wrap if they must; search, sort and Apply have
+   the next. */
+.task-admin .admin-toolbar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+  height: auto;
+}
+
+.task-admin .admin-toolbar__groups ul {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+
+.task-admin .admin-toolbar__form {
+  flex: none;
+}
+
+@media (min-width: 768px) {
+  .task-admin .admin-toolbar,
+  .task-admin .admin-toolbar ~ * {
+    --admin-toolbar-h: calc(2 * var(--admin-touch) + 3 * var(--sp-2));
+  }
+
+  .task-admin .admin-toolbar {
+    min-height: var(--admin-toolbar-h);
+  }
+}
+
+@media (max-width: 767.98px) {
+  /* Search has the first line; sort and Apply share the second. */
+  .task-admin .admin-toolbar__form:not(:has(.admin-toolbar__more)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .task-admin .admin-toolbar__form:not(:has(.admin-toolbar__more)) .admin-toolbar__search {
+    grid-column: 1 / -1;
+  }
+
+  .task-admin .admin-toolbar .admin-toolbar__sort {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+/* ---- P5: five numbers are not five screens -------------------------------------------- */
+
+@media (max-width: 767.98px) {
+  .task-admin .admin-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2);
+  }
+
+  .task-admin .admin-stat {
+    padding: var(--sp-3);
+  }
+
+  /* An odd one out takes the whole last line. */
+  .task-admin .admin-stats > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- P1, P2: a list's cards on a phone ------------------------------------------------- */
+
+@media (max-width: 767.98px) {
+  /* The pill is level with the first line of the name on every card,
+     however many lines the name takes. */
+  .task-admin .admin-rows__row {
+    align-items: flex-start;
+    column-gap: var(--sp-4);
+  }
+
+  .task-admin .admin-rows__title {
+    align-self: center;
+  }
+
+  .task-admin .admin-rows__status {
+    flex: none;
+    margin-left: 0;
+  }
+
+  /* Each fact is its label and its value, kept in one piece, with space
+     between facts. No dot, so no line can begin with one. */
+  .task-admin .admin-rows__data ~ .admin-rows__data {
+    padding-left: 0;
+  }
+
+  .task-admin .admin-rows__data ~ .admin-rows__data::before {
+    content: attr(data-label) " ";
+  }
+}
+
+/* ---- F1: the header offers the Mentor area to those who have one ----------------------- */
+
+/* The header's menu is the kit's (`content/site.ts`), the same for everyone.
+   A Learner with no Mentor area would be sent to a page that says "nothing
+   here", so on Learner pages the link is not drawn for them. */
+body:has(.learn:not([data-mentor-area])) :is(.nav-link, .mobile-nav-link)[href^="/mentor"] {
+  display: none;
+}
+
+/* Two notices in a row are two things said, not one box. */
+.learn-notice + .learn-notice {
+  margin-top: var(--sp-3);
+}
+
+@media (max-width: 767.98px) {
+  /* In a card a syllabus line follows its label on the same line. */
+  .task-admin .admin-rows__data .task-topic {
+    display: inline;
+  }
+}
