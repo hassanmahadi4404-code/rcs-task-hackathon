@@ -20,14 +20,15 @@ as $$ select id from public.sessions where title like p_title || '%' $$;
 create function tests.member(p_email text) returns uuid
 language sql security definer set search_path = ''
 as $$ select id from public.members where email = p_email $$;
--- A person's Submission to a Task, newest first.
+-- A person's Submission to a Task: the latest, by the rule the product uses
+-- (`created_at`, then `id`), so it is the attempt a Mentor may score.
 create function tests.submission(p_email text, p_task text) returns uuid
 language sql security definer set search_path = ''
 as $$
   select s.id from public.submissions s
   where s.member_id = (select id from public.members where email = p_email)
     and s.task_id = (select id from public.tasks where title = p_task)
-  order by s.created_at desc, s.id limit 1
+  order by s.created_at desc, s.id desc limit 1
 $$;
 create function tests.evaluation(p_submission uuid) returns public.evaluations
 language sql security definer set search_path = ''
